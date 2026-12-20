@@ -1,0 +1,12 @@
+include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  errors:
+    # Flutter 3.47+ marks package:flutter/material.dart and generated l10n
+    # GlobalMaterialLocalizations as deprecated during the material_ui split.
+    deprecated_member_use: ignore
+  exclude:
+    - build/**
+    - windows/**
+    - macos/**
+    - linux/**
