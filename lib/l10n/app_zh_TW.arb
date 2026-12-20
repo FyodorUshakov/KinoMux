@@ -132,6 +132,8 @@
   "manualDir": "手動指定目錄",
   "manualDirHint": "留空則自動尋找",
   "restoreAuto": "自動尋找",
+  "restoreDefault": "恢復預設",
+  "back": "返回",
   "recheck": "重新偵測",
   "appearance": "外觀",
   "themeMode": "明暗模式",

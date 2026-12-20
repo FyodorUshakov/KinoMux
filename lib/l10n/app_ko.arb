@@ -132,6 +132,8 @@
   "manualDir": "수동 폴더",
   "manualDirHint": "비워 두면 자동 탐지",
   "restoreAuto": "자동",
+  "restoreDefault": "기본값 복원",
+  "back": "뒤로",
   "recheck": "다시 확인",
   "appearance": "모양",
   "themeMode": "테마",

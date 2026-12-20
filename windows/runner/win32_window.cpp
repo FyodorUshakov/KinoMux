@@ -2,6 +2,7 @@
 
 #include <dwmapi.h>
 #include <flutter_windows.h>
+#include <windowsx.h>
 
 #include "resource.h"
 
@@ -146,6 +147,13 @@ bool Win32Window::Create(const std::wstring& title,
 
   UpdateTheme(window);
 
+  // Keep native Win10/11 frame shadow & rounded corners while removing the top titlebar.
+  const MARGINS margins = {0, 0, 1, 0};
+  DwmExtendFrameIntoClientArea(window, &margins);
+  SetWindowPos(window, nullptr, 0, 0, 0, 0,
+               SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER |
+                   SWP_NOOWNERZORDER);
+
   return OnCreate();
 }
 
@@ -179,6 +187,53 @@ Win32Window::MessageHandler(HWND hwnd,
                             WPARAM const wparam,
                             LPARAM const lparam) noexcept {
   switch (message) {
+    case WM_NCCALCSIZE: {
+      if (wparam == TRUE) {
+        auto* params = reinterpret_cast<NCCALCSIZE_PARAMS*>(lparam);
+        const LONG original_top = params->rgrc[0].top;
+        // Let DefWindowProc compute the left/right/bottom invisible resize borders.
+        const LRESULT def_res = DefWindowProc(hwnd, message, wparam, lparam);
+        if (def_res != 0) {
+          return def_res;
+        }
+        if (IsZoomed(hwnd)) {
+          // When maximized, keep the top inset so content does not bleed off-screen.
+          const int border_y =
+              GetSystemMetrics(SM_CYFRAME) + GetSystemMetrics(SM_CXPADDEDBORDER);
+          params->rgrc[0].top = original_top + border_y;
+        } else {
+          // Remove the native caption bar; keep 1px at the top for DWM rounded frame.
+          params->rgrc[0].top = original_top;
+        }
+        return 0;
+      }
+      break;
+    }
+
+    case WM_GETMINMAXINFO: {
+      auto* mmi = reinterpret_cast<MINMAXINFO*>(lparam);
+      const UINT dpi = FlutterDesktopGetDpiForHWND(hwnd);
+      const double scale = dpi / 96.0;
+      mmi->ptMinTrackSize.x = Scale(880, scale);
+      mmi->ptMinTrackSize.y = Scale(560, scale);
+      return 0;
+    }
+
+    case WM_NCHITTEST: {
+      if (!IsZoomed(hwnd)) {
+        RECT rc;
+        GetWindowRect(hwnd, &rc);
+        const POINT pt = {GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
+        const int border = 6;
+        if (pt.y >= rc.top && pt.y < rc.top + border) {
+          if (pt.x < rc.left + border) return HTTOPLEFT;
+          if (pt.x >= rc.right - border) return HTTOPRIGHT;
+          return HTTOP;
+        }
+      }
+      break;
+    }
+
     case WM_DESTROY:
       window_handle_ = nullptr;
       Destroy();

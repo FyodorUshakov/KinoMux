@@ -4,7 +4,6 @@ import '../../l10n/l10n_helper.dart';
 import '../../models/app_mode.dart';
 import '../../state/kino_controller.dart';
 import '../../theme/kino_theme.dart';
-import '../../version.dart';
 
 class KinoSidebar extends StatelessWidget {
   const KinoSidebar({
@@ -24,78 +23,22 @@ class KinoSidebar extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = kinoTokensOf(context);
     final l = l10nOf(context);
-    final primary = Theme.of(context).colorScheme.primary;
     final collapsed = controller.sidebarCollapsed;
 
     return AnimatedContainer(
       duration: const Duration(milliseconds: 140),
       curve: Curves.easeOut,
-      width: collapsed ? 52 : 184,
+      width: collapsed ? 52 : 180,
       decoration: BoxDecoration(
         color: t.sidebarBg,
         border: Border(right: BorderSide(color: t.hairline)),
       ),
       child: Column(
         children: [
-          // Brand header
-          SizedBox(
-            height: 44,
-            child: Padding(
-              padding: EdgeInsets.symmetric(horizontal: collapsed ? 8 : 12),
-              child: Row(
-                mainAxisAlignment: collapsed
-                    ? MainAxisAlignment.center
-                    : MainAxisAlignment.spaceBetween,
-                children: [
-                  if (!collapsed)
-                    Expanded(
-                      child: Row(
-                        children: [
-                          _BrandMark(primary: primary),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              kAppName,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w500,
-                                letterSpacing: 0.2,
-                                color: t.textPrimary,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  Tooltip(
-                    message: collapsed ? l.expandSidebar : l.collapseSidebar,
-                    child: InkWell(
-                      onTap: controller.toggleSidebar,
-                      borderRadius: BorderRadius.circular(5),
-                      child: Padding(
-                        padding: const EdgeInsets.all(5),
-                        child: Icon(
-                          collapsed
-                              ? Icons.view_sidebar_outlined
-                              : Icons.keyboard_double_arrow_left,
-                          size: 16,
-                          color: t.textMuted,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          Divider(height: 1, color: t.hairline),
-
           // Mode navigation
           Expanded(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(6, 8, 6, 8),
+              padding: const EdgeInsets.fromLTRB(6, 10, 6, 8),
               child: Column(
                 children: [
                   for (final m in AppMode.values)
@@ -165,34 +108,6 @@ class KinoSidebar extends StatelessWidget {
         AppMode.mux => l.modeMux,
         AppMode.concat => l.modeConcat,
       };
-}
-
-class _BrandMark extends StatelessWidget {
-  const _BrandMark({required this.primary});
-
-  final Color primary;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 22,
-      height: 22,
-      decoration: BoxDecoration(
-        color: primary,
-        borderRadius: BorderRadius.circular(5),
-      ),
-      alignment: Alignment.center,
-      child: Text(
-        'K',
-        style: TextStyle(
-          fontSize: 12.5,
-          fontWeight: FontWeight.w600,
-          color: Theme.of(context).colorScheme.onPrimary,
-          height: 1,
-        ),
-      ),
-    );
-  }
 }
 
 class _NavItem extends StatelessWidget {

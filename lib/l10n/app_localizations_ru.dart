@@ -413,6 +413,12 @@ class AppLocalizationsRu extends AppLocalizations {
   String get restoreAuto => 'Авто';
 
   @override
+  String get restoreDefault => 'По умолчанию';
+
+  @override
+  String get back => 'Назад';
+
+  @override
   String get recheck => 'Проверить';
 
   @override

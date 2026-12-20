@@ -132,6 +132,8 @@
   "manualDir": "Папка вручную",
   "manualDirHint": "Оставьте пустым для автопоиска",
   "restoreAuto": "Авто",
+  "restoreDefault": "По умолчанию",
+  "back": "Назад",
   "recheck": "Проверить",
   "appearance": "Оформление",
   "themeMode": "Тема",

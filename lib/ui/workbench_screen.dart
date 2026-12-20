@@ -2,14 +2,13 @@ import 'package:flutter/material.dart';
 
 import '../models/app_mode.dart';
 import '../state/kino_controller.dart';
-import 'dialogs/appearance_dialog.dart';
-import 'dialogs/engines_dialog.dart';
-import 'dialogs/settings_dialog.dart';
+import 'dialogs/settings_modal.dart';
 import 'widgets/mux_workspace.dart';
 import 'widgets/options_panel.dart';
 import 'widgets/queue_workspace.dart';
 import 'widgets/sidebar.dart';
 import 'widgets/status_log_bar.dart';
+import 'widgets/window_titlebar.dart';
 
 class WorkbenchScreen extends StatelessWidget {
   const WorkbenchScreen({super.key, required this.controller});
@@ -24,24 +23,27 @@ class WorkbenchScreen extends StatelessWidget {
         return Scaffold(
           body: Column(
             children: [
+              WindowTitleBar(controller: controller),
               Expanded(
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     KinoSidebar(
                       controller: controller,
-                      onOpenEngines: () => showDialog<void>(
-                        context: context,
-                        builder: (_) => EnginesDialog(controller: controller),
+                      onOpenEngines: () => SettingsModal.show(
+                        context,
+                        controller: controller,
+                        initialPage: SettingsPage.engines,
                       ),
-                      onOpenAppearance: () => showDialog<void>(
-                        context: context,
-                        builder: (_) =>
-                            AppearanceDialog(controller: controller),
+                      onOpenAppearance: () => SettingsModal.show(
+                        context,
+                        controller: controller,
+                        initialPage: SettingsPage.appearance,
                       ),
-                      onOpenSettings: () => showDialog<void>(
-                        context: context,
-                        builder: (_) => SettingsDialog(controller: controller),
+                      onOpenSettings: () => SettingsModal.show(
+                        context,
+                        controller: controller,
+                        initialPage: SettingsPage.main,
                       ),
                     ),
                     Expanded(

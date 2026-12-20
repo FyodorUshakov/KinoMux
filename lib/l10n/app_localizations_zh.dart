@@ -407,6 +407,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get restoreAuto => '自动查找';
 
   @override
+  String get restoreDefault => '恢复默认';
+
+  @override
+  String get back => '返回';
+
+  @override
   String get recheck => '重新检测';
 
   @override
@@ -908,6 +914,12 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get restoreAuto => '自動尋找';
+
+  @override
+  String get restoreDefault => '恢復預設';
+
+  @override
+  String get back => '返回';
 
   @override
   String get recheck => '重新偵測';

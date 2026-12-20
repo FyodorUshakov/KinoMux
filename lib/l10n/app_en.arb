@@ -133,6 +133,8 @@
   "manualDir": "Custom folder",
   "manualDirHint": "Leave empty for auto detection",
   "restoreAuto": "Auto",
+  "restoreDefault": "Reset default",
+  "back": "Back",
   "recheck": "Recheck",
   "appearance": "Appearance",
   "themeMode": "Theme",

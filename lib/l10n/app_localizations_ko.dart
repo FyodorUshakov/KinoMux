@@ -407,6 +407,12 @@ class AppLocalizationsKo extends AppLocalizations {
   String get restoreAuto => '자동';
 
   @override
+  String get restoreDefault => '기본값 복원';
+
+  @override
+  String get back => '뒤로';
+
+  @override
   String get recheck => '다시 확인';
 
   @override

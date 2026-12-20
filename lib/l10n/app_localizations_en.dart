@@ -413,6 +413,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get restoreAuto => 'Auto';
 
   @override
+  String get restoreDefault => 'Reset default';
+
+  @override
+  String get back => 'Back';
+
+  @override
   String get recheck => 'Recheck';
 
   @override

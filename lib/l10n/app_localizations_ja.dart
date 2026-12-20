@@ -407,6 +407,12 @@ class AppLocalizationsJa extends AppLocalizations {
   String get restoreAuto => '自動';
 
   @override
+  String get restoreDefault => 'デフォルトに戻す';
+
+  @override
+  String get back => '戻る';
+
+  @override
   String get recheck => '再検出';
 
   @override

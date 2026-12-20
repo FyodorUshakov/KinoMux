@@ -132,6 +132,8 @@
   "manualDir": "手動ディレクトリ",
   "manualDirHint": "空欄で自動検出",
   "restoreAuto": "自動",
+  "restoreDefault": "デフォルトに戻す",
+  "back": "戻る",
   "recheck": "再検出",
   "appearance": "外観",
   "themeMode": "テーマ",

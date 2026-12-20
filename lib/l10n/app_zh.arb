@@ -133,6 +133,8 @@
   "manualDir": "手动指定目录",
   "manualDirHint": "留空则自动查找",
   "restoreAuto": "自动查找",
+  "restoreDefault": "恢复默认",
+  "back": "返回",
   "recheck": "重新检测",
   "appearance": "外观",
   "themeMode": "明暗模式",

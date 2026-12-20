@@ -897,6 +897,18 @@ abstract class AppLocalizations {
   /// **'自动查找'**
   String get restoreAuto;
 
+  /// No description provided for @restoreDefault.
+  ///
+  /// In zh, this message translates to:
+  /// **'恢复默认'**
+  String get restoreDefault;
+
+  /// No description provided for @back.
+  ///
+  /// In zh, this message translates to:
+  /// **'返回'**
+  String get back;
+
   /// No description provided for @recheck.
   ///
   /// In zh, this message translates to:
