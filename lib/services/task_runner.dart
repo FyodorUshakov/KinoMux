@@ -237,7 +237,7 @@ class TaskRunner {
 
     onLog('> ${job.displayCommand}');
 
-    Process ffProc;
+    Process? ffProc;
     Process qaacProc;
     try {
       ffProc = await Process.start(
@@ -253,6 +253,11 @@ class TaskRunner {
         includeParentEnvironment: true,
       );
     } catch (e) {
+      if (ffProc != null) {
+        try {
+          ffProc.kill();
+        } catch (_) {}
+      }
       return JobResult(ok: false, exitCode: -1, errorText: e.toString());
     }
 

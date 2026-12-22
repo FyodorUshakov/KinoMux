@@ -1094,6 +1094,72 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'存在解码警告，建议确认源文件是否完整'**
   String get logDecodeWarn;
+
+  /// No description provided for @statusReady.
+  ///
+  /// In zh, this message translates to:
+  /// **'就绪'**
+  String get statusReady;
+
+  /// No description provided for @qaacOptionalUnconfigured.
+  ///
+  /// In zh, this message translates to:
+  /// **'未配置（可选）'**
+  String get qaacOptionalUnconfigured;
+
+  /// No description provided for @qaacMissingRuntime.
+  ///
+  /// In zh, this message translates to:
+  /// **'缺少 Apple CoreAudio 运行库'**
+  String get qaacMissingRuntime;
+
+  /// No description provided for @dropReleaseAdd.
+  ///
+  /// In zh, this message translates to:
+  /// **'松开鼠标以添加到队列'**
+  String get dropReleaseAdd;
+
+  /// No description provided for @dropReleaseAppend.
+  ///
+  /// In zh, this message translates to:
+  /// **'松开鼠标以追加文件'**
+  String get dropReleaseAppend;
+
+  /// No description provided for @dropAddedCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'已添加 {n} 个文件'**
+  String dropAddedCount(int n);
+
+  /// No description provided for @dropAddedWithSkipped.
+  ///
+  /// In zh, this message translates to:
+  /// **'已添加 {added} 个文件（跳过 {skipped} 个）'**
+  String dropAddedWithSkipped(int added, int skipped);
+
+  /// No description provided for @dropNoSupported.
+  ///
+  /// In zh, this message translates to:
+  /// **'未找到当前模式支持的文件格式'**
+  String get dropNoSupported;
+
+  /// No description provided for @exitConfirmTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在处理任务'**
+  String get exitConfirmTitle;
+
+  /// No description provided for @exitConfirmBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前仍有任务正在运行，确定要中止并退出吗？'**
+  String get exitConfirmBody;
+
+  /// No description provided for @exitConfirmAction.
+  ///
+  /// In zh, this message translates to:
+  /// **'中止并退出'**
+  String get exitConfirmAction;
 }
 
 class _AppLocalizationsDelegate

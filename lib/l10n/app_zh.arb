@@ -168,5 +168,18 @@
   "logStopped": "已停止，完成 {n} 项",
   "@logStopped": {"placeholders": {"n": {"type": "int"}}},
   "logTailWatermark": "输出完整；已忽略 FLAC 尾部附加数据（常见于网易云下载）",
-  "logDecodeWarn": "存在解码警告，建议确认源文件是否完整"
+  "logDecodeWarn": "存在解码警告，建议确认源文件是否完整",
+  "statusReady": "就绪",
+  "qaacOptionalUnconfigured": "未配置（可选）",
+  "qaacMissingRuntime": "缺少 Apple CoreAudio 运行库",
+  "dropReleaseAdd": "松开鼠标以添加到队列",
+  "dropReleaseAppend": "松开鼠标以追加文件",
+  "dropAddedCount": "已添加 {n} 个文件",
+  "@dropAddedCount": {"placeholders": {"n": {"type": "int"}}},
+  "dropAddedWithSkipped": "已添加 {added} 个文件（跳过 {skipped} 个）",
+  "@dropAddedWithSkipped": {"placeholders": {"added": {"type": "int"}, "skipped": {"type": "int"}}},
+  "dropNoSupported": "未找到当前模式支持的文件格式",
+  "exitConfirmTitle": "正在处理任务",
+  "exitConfirmBody": "当前仍有任务正在运行，确定要中止并退出吗？",
+  "exitConfirmAction": "中止并退出"
 }

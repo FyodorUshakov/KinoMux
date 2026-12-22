@@ -1,3 +1,5 @@
+import 'dart:ui';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
@@ -18,8 +20,11 @@ class KinoMuxApp extends StatefulWidget {
 }
 
 class _KinoMuxAppState extends State<KinoMuxApp> {
+  final GlobalKey<NavigatorState> _navKey = GlobalKey<NavigatorState>();
   late final KinoController _controller;
   late final bool _owned;
+  late final AppLifecycleListener _lifecycle;
+  bool _confirmingExit = false;
 
   @override
   void initState() {
@@ -27,12 +32,60 @@ class _KinoMuxAppState extends State<KinoMuxApp> {
     _owned = widget.controller == null;
     _controller = widget.controller ?? KinoController();
     WindowControls.init();
+    _lifecycle = AppLifecycleListener(onExitRequested: _handleExitRequested);
   }
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     if (_owned) _controller.dispose();
     super.dispose();
+  }
+
+  Future<AppExitResponse> _handleExitRequested() async {
+    if (!_controller.running) {
+      return AppExitResponse.exit;
+    }
+    if (_confirmingExit) {
+      return AppExitResponse.cancel;
+    }
+    final ctx = _navKey.currentContext;
+    if (ctx == null || !ctx.mounted) {
+      _controller.stop();
+      return AppExitResponse.exit;
+    }
+    _confirmingExit = true;
+    try {
+      final l = l10nOf(ctx);
+      final confirmed = await showDialog<bool>(
+        context: ctx,
+        barrierDismissible: true,
+        builder: (dialogCtx) => AlertDialog(
+          title: Text(l.exitConfirmTitle, style: const TextStyle(fontSize: 15)),
+          content: Text(
+            l.exitConfirmBody,
+            style: const TextStyle(fontSize: 13),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogCtx).pop(false),
+              child: Text(l.cancel),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogCtx).pop(true),
+              child: Text(l.exitConfirmAction),
+            ),
+          ],
+        ),
+      );
+      if (confirmed == true) {
+        _controller.stop();
+        return AppExitResponse.exit;
+      }
+      return AppExitResponse.cancel;
+    } finally {
+      _confirmingExit = false;
+    }
   }
 
   @override
@@ -47,6 +100,7 @@ class _KinoMuxAppState extends State<KinoMuxApp> {
         final seed = _controller.themeSeed.value;
         final mode = _controller.themeModeNotifier.value;
         return MaterialApp(
+          navigatorKey: _navKey,
           title: kAppName,
           debugShowCheckedModeBanner: false,
           themeMode: mode,

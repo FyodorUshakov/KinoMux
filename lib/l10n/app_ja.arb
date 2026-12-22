@@ -164,5 +164,16 @@
   "logDoneAll": "完了：成功 {ok} / 失敗 {fail}",
   "logStopped": "停止（{n} 件完了）",
   "logTailWatermark": "出力は正常です。FLAC 末尾の付加データを無視しました",
-  "logDecodeWarn": "デコード警告があります。元ファイルを確認してください"
+  "logDecodeWarn": "デコード警告があります。元ファイルを確認してください",
+  "statusReady": "待機中",
+  "qaacOptionalUnconfigured": "未設定（任意）",
+  "qaacMissingRuntime": "Apple CoreAudio ランタイム不足",
+  "dropReleaseAdd": "ドロップしてキューに追加",
+  "dropReleaseAppend": "ドロップしてファイルを追加",
+  "dropAddedCount": "{n} 件のファイルを追加しました",
+  "dropAddedWithSkipped": "{added} 件追加（{skipped} 件スキップ）",
+  "dropNoSupported": "現在のモードに対応するファイルがありません",
+  "exitConfirmTitle": "処理中のタスクがあります",
+  "exitConfirmBody": "変換処理が実行中です。すべて中止して終了しますか？",
+  "exitConfirmAction": "中止して終了"
 }

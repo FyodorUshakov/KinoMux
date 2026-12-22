@@ -511,4 +511,41 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get logDecodeWarn => '디코딩 경고가 발생했습니다. 원본 파일을 확인하세요';
+
+  @override
+  String get statusReady => '준비됨';
+
+  @override
+  String get qaacOptionalUnconfigured => '미설정(선택)';
+
+  @override
+  String get qaacMissingRuntime => 'Apple CoreAudio 런타임 누락';
+
+  @override
+  String get dropReleaseAdd => '놓아서 대기열에 추가';
+
+  @override
+  String get dropReleaseAppend => '놓아서 파일 추가';
+
+  @override
+  String dropAddedCount(int n) {
+    return '$n개 파일 추가됨';
+  }
+
+  @override
+  String dropAddedWithSkipped(int added, int skipped) {
+    return '$added개 추가됨 ($skipped개 건너뜀)';
+  }
+
+  @override
+  String get dropNoSupported => '현재 모드에서 지원하는 파일이 없습니다';
+
+  @override
+  String get exitConfirmTitle => '작업 진행 중';
+
+  @override
+  String get exitConfirmBody => '변환 작업이 진행 중입니다. 작업을 중지하고 종료할까요?';
+
+  @override
+  String get exitConfirmAction => '중지 후 종료';
 }

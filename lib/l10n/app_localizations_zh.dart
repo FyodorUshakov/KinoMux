@@ -511,6 +511,43 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get logDecodeWarn => '存在解码警告，建议确认源文件是否完整';
+
+  @override
+  String get statusReady => '就绪';
+
+  @override
+  String get qaacOptionalUnconfigured => '未配置（可选）';
+
+  @override
+  String get qaacMissingRuntime => '缺少 Apple CoreAudio 运行库';
+
+  @override
+  String get dropReleaseAdd => '松开鼠标以添加到队列';
+
+  @override
+  String get dropReleaseAppend => '松开鼠标以追加文件';
+
+  @override
+  String dropAddedCount(int n) {
+    return '已添加 $n 个文件';
+  }
+
+  @override
+  String dropAddedWithSkipped(int added, int skipped) {
+    return '已添加 $added 个文件（跳过 $skipped 个）';
+  }
+
+  @override
+  String get dropNoSupported => '未找到当前模式支持的文件格式';
+
+  @override
+  String get exitConfirmTitle => '正在处理任务';
+
+  @override
+  String get exitConfirmBody => '当前仍有任务正在运行，确定要中止并退出吗？';
+
+  @override
+  String get exitConfirmAction => '中止并退出';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
@@ -1020,4 +1057,41 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get logDecodeWarn => '存在解碼警告，建議確認來源檔案是否完整';
+
+  @override
+  String get statusReady => '就緒';
+
+  @override
+  String get qaacOptionalUnconfigured => '未設定（可選）';
+
+  @override
+  String get qaacMissingRuntime => '缺少 Apple CoreAudio 執行階段';
+
+  @override
+  String get dropReleaseAdd => '放開滑鼠以加入佇列';
+
+  @override
+  String get dropReleaseAppend => '放開滑鼠以追加檔案';
+
+  @override
+  String dropAddedCount(int n) {
+    return '已加入 $n 個檔案';
+  }
+
+  @override
+  String dropAddedWithSkipped(int added, int skipped) {
+    return '已加入 $added 個檔案（略過 $skipped 個）';
+  }
+
+  @override
+  String get dropNoSupported => '未找到目前模式支援的檔案格式';
+
+  @override
+  String get exitConfirmTitle => '正在處理任務';
+
+  @override
+  String get exitConfirmBody => '目前仍有任務正在執行，確定要中止並離開嗎？';
+
+  @override
+  String get exitConfirmAction => '中止並離開';
 }

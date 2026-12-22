@@ -150,10 +150,53 @@ String? _depthLabel(int? depth, String? fmt) {
   return '$depth-bit';
 }
 
+class _ProbeTask {
+  _ProbeTask(this.run, this.completer);
+
+  final Future<MediaInfo?> Function() run;
+  final Completer<MediaInfo?> completer;
+}
+
 class MediaProbe {
+  static const int maxConcurrentProbes = 4;
+
+  static int _activeProbes = 0;
+  static final List<_ProbeTask> _pending = [];
+
   static Future<double?> duration(String ffmpegDir, String input) async {
     final result = await info(ffmpegDir, input);
     return result?.durationSec;
+  }
+
+  /// Schedules a bounded-concurrency probe so adding hundreds of files never
+  /// spawns hundreds of simultaneous ffmpeg processes.
+  static Future<MediaInfo?> scheduleInfo(
+    String ffmpegDir,
+    String input, {
+    bool Function()? isCancelled,
+  }) {
+    final completer = Completer<MediaInfo?>();
+    _pending.add(_ProbeTask(() async {
+      if (isCancelled?.call() ?? false) return null;
+      return info(ffmpegDir, input);
+    }, completer));
+    _pump();
+    return completer.future;
+  }
+
+  static void _pump() {
+    while (_activeProbes < maxConcurrentProbes && _pending.isNotEmpty) {
+      final task = _pending.removeAt(0);
+      _activeProbes++;
+      task.run().then((result) {
+        if (!task.completer.isCompleted) task.completer.complete(result);
+      }).catchError((Object _) {
+        if (!task.completer.isCompleted) task.completer.complete(null);
+      }).whenComplete(() {
+        _activeProbes--;
+        _pump();
+      });
+    }
   }
 
   static Future<MediaInfo?> info(String ffmpegDir, String input) async {

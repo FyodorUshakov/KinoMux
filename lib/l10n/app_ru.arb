@@ -164,5 +164,16 @@
   "logDoneAll": "Готово: {ok} усп., {fail} ош.",
   "logStopped": "Остановлено ({n} готово)",
   "logTailWatermark": "Файл корректен; хвостовые данные FLAC проигнорированы",
-  "logDecodeWarn": "Обнаружены предупреждения декодирования; проверьте исходник"
+  "logDecodeWarn": "Обнаружены предупреждения декодирования; проверьте исходник",
+  "statusReady": "Готово",
+  "qaacOptionalUnconfigured": "Не настроен (необязательно)",
+  "qaacMissingRuntime": "Отсутствует Apple CoreAudio runtime",
+  "dropReleaseAdd": "Отпустите, чтобы добавить в очередь",
+  "dropReleaseAppend": "Отпустите, чтобы добавить файлы",
+  "dropAddedCount": "Добавлено файлов: {n}",
+  "dropAddedWithSkipped": "Добавлено: {added} (пропущено: {skipped})",
+  "dropNoSupported": "Нет файлов, поддерживаемых текущим режимом",
+  "exitConfirmTitle": "Выполняются задачи",
+  "exitConfirmBody": "Обработка ещё идёт. Остановить задачи и выйти?",
+  "exitConfirmAction": "Остановить и выйти"
 }

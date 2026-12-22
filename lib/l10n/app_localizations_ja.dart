@@ -511,4 +511,41 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get logDecodeWarn => 'デコード警告があります。元ファイルを確認してください';
+
+  @override
+  String get statusReady => '待機中';
+
+  @override
+  String get qaacOptionalUnconfigured => '未設定（任意）';
+
+  @override
+  String get qaacMissingRuntime => 'Apple CoreAudio ランタイム不足';
+
+  @override
+  String get dropReleaseAdd => 'ドロップしてキューに追加';
+
+  @override
+  String get dropReleaseAppend => 'ドロップしてファイルを追加';
+
+  @override
+  String dropAddedCount(int n) {
+    return '$n 件のファイルを追加しました';
+  }
+
+  @override
+  String dropAddedWithSkipped(int added, int skipped) {
+    return '$added 件追加（$skipped 件スキップ）';
+  }
+
+  @override
+  String get dropNoSupported => '現在のモードに対応するファイルがありません';
+
+  @override
+  String get exitConfirmTitle => '処理中のタスクがあります';
+
+  @override
+  String get exitConfirmBody => '変換処理が実行中です。すべて中止して終了しますか？';
+
+  @override
+  String get exitConfirmAction => '中止して終了';
 }

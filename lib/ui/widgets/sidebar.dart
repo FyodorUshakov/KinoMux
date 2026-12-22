@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../l10n/l10n_helper.dart';
 import '../../models/app_mode.dart';
+import '../../services/qaac_manager.dart';
 import '../../state/kino_controller.dart';
 import '../../theme/kino_theme.dart';
 
@@ -202,21 +203,63 @@ class _EngineStatusItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = kinoTokensOf(context);
     final l = l10nOf(context);
-    final ok = controller.ffmpegReady;
-    final dotColor = controller.engineDetecting
-        ? t.statusWarn
-        : (ok ? t.statusOk : t.statusErr);
-    final label = controller.engineDetecting
-        ? l.detecting
-        : (ok ? l.engineReady : l.engineMissing);
+    final c = controller;
+    final qaacBroken = c.qaacHasBinaryButBroken;
 
-    final tooltipText = [
-      'FFmpeg: ${controller.ffmpegReady ? controller.ffmpegDir : l.unavailable}',
-      if (controller.qaacReady) 'qaac: ${controller.qaacDir}',
-    ].join('\n');
+    final Color dotColor;
+    final String label;
+    final Color labelColor;
+
+    if (c.engineDetecting) {
+      dotColor = t.statusWarn;
+      label = l.detecting;
+      labelColor = t.textMuted;
+    } else if (!c.ffmpegReady) {
+      dotColor = t.statusErr;
+      label = l.engineMissing;
+      labelColor = t.statusErr;
+    } else if (qaacBroken) {
+      dotColor = t.statusWarn;
+      label = 'FFmpeg · qaac';
+      labelColor = t.textMuted;
+    } else if (c.qaacReady) {
+      dotColor = t.statusOk;
+      label = 'FFmpeg · qaac';
+      labelColor = t.textMuted;
+    } else {
+      dotColor = t.statusOk;
+      label = 'FFmpeg';
+      labelColor = t.textMuted;
+    }
+
+    final ffVer = c.ffmpegShortVersion;
+    final ffLine = c.ffmpegReady
+        ? 'FFmpeg${ffVer.isNotEmpty ? ' $ffVer' : ''} — ${c.ffmpegDir}'
+        : 'FFmpeg: ${l.unavailable}';
+
+    final tooltipLines = <String>[ffLine];
+    if (QaacManager.supported) {
+      if (c.qaacReady) {
+        final qVer = c.qaacShortVersion;
+        tooltipLines.add(
+          'qaac${qVer.isNotEmpty ? ' $qVer' : ''} — ${c.qaacDir}',
+        );
+      } else if (qaacBroken) {
+        tooltipLines.add('qaac: ${l.qaacMissingRuntime}');
+      } else {
+        tooltipLines.add('qaac: ${l.qaacOptionalUnconfigured}');
+      }
+    }
+    if (c.aacAtSupported) {
+      tooltipLines.add('AudioToolbox: aac_at');
+    }
+    if (c.hwEncoders.isNotEmpty) {
+      final sorted = c.hwEncoders.toList()..sort();
+      tooltipLines.add('GPU: ${sorted.join(', ')}');
+    }
 
     return Tooltip(
-      message: tooltipText,
+      message: tooltipLines.join('\n'),
       child: Material(
         color: Colors.transparent,
         borderRadius: BorderRadius.circular(6),
@@ -253,14 +296,9 @@ class _EngineStatusItem extends StatelessWidget {
                           label,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 12, color: t.textMuted),
+                          style: TextStyle(fontSize: 12, color: labelColor),
                         ),
                       ),
-                      if (controller.qaacReady)
-                        Text(
-                          'qaac',
-                          style: TextStyle(fontSize: 10.5, color: t.textFaint),
-                        ),
                     ],
                   ),
           ),

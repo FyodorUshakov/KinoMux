@@ -1,4 +1,4 @@
-import 'dart:io';
+import 'dart:async';
 
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_picker/file_picker.dart';
@@ -10,6 +10,7 @@ import '../../models/queue_item.dart';
 import '../../services/platform_shell.dart';
 import '../../state/kino_controller.dart';
 import '../../theme/kino_theme.dart';
+import 'drop_feedback.dart';
 import 'form_controls.dart';
 
 class QueueWorkspace extends StatefulWidget {
@@ -23,6 +24,52 @@ class QueueWorkspace extends StatefulWidget {
 
 class _QueueWorkspaceState extends State<QueueWorkspace> {
   bool _dragging = false;
+  String? _dropToast;
+  bool _dropToastWarning = false;
+  Set<String> _recentAdded = {};
+  Timer? _toastTimer;
+  Timer? _flashTimer;
+
+  @override
+  void dispose() {
+    _toastTimer?.cancel();
+    _flashTimer?.cancel();
+    super.dispose();
+  }
+
+  void _showImportFeedback(DropImportResult res) {
+    if (!mounted) return;
+    final l = l10nOf(context);
+    final String msg;
+    final bool warn;
+    if (res.added > 0 && res.skipped > 0) {
+      msg = l.dropAddedWithSkipped(res.added, res.skipped);
+      warn = false;
+    } else if (res.added > 0) {
+      msg = l.dropAddedCount(res.added);
+      warn = false;
+    } else {
+      msg = l.dropNoSupported;
+      warn = true;
+    }
+
+    _toastTimer?.cancel();
+    _flashTimer?.cancel();
+    setState(() {
+      _dropToast = msg;
+      _dropToastWarning = warn;
+      _recentAdded = res.addedPaths.toSet();
+    });
+
+    _toastTimer = Timer(const Duration(milliseconds: 2200), () {
+      if (mounted) setState(() => _dropToast = null);
+    });
+    if (res.addedPaths.isNotEmpty) {
+      _flashTimer = Timer(const Duration(milliseconds: 900), () {
+        if (mounted) setState(() => _recentAdded = {});
+      });
+    }
+  }
 
   Future<void> _pickFiles() async {
     final c = widget.controller;
@@ -55,16 +102,11 @@ class _QueueWorkspaceState extends State<QueueWorkspace> {
 
   Future<void> _handleDrop(DropDoneDetails details) async {
     final c = widget.controller;
-    final files = <String>[];
-    for (final x in details.files) {
-      final path = x.path;
-      if (Directory(path).existsSync()) {
-        await c.addFolder(path);
-      } else {
-        files.add(path);
-      }
-    }
-    if (files.isNotEmpty) c.addFiles(files);
+    if (c.running) return;
+    final res = await c.addDroppedPaths(
+      details.files.map((e) => e.path).toList(),
+    );
+    _showImportFeedback(res);
   }
 
   @override
@@ -89,19 +131,17 @@ class _QueueWorkspaceState extends State<QueueWorkspace> {
     };
 
     return DropTarget(
-      onDragEntered: (_) => setState(() => _dragging = true),
+      enable: !c.running,
+      onDragEntered: (_) {
+        if (!c.running) setState(() => _dragging = true);
+      },
       onDragExited: (_) => setState(() => _dragging = false),
       onDragDone: (d) {
         setState(() => _dragging = false);
         _handleDrop(d);
       },
       child: Container(
-        decoration: BoxDecoration(
-          color: t.canvasBg,
-          border: _dragging
-              ? Border.all(color: primary.withValues(alpha: 0.65), width: 1.5)
-              : null,
-        ),
+        color: t.canvasBg,
         child: Column(
           children: [
             // Top bar
@@ -228,17 +268,38 @@ class _QueueWorkspaceState extends State<QueueWorkspace> {
               ),
             ),
 
-            // Queue list or empty drop canvas
+            // Queue list or empty drop canvas + overlay & toast
             Expanded(
-              child: items.isEmpty
-                  ? _EmptyDropArea(
-                      hint: emptyHint,
-                      dragging: _dragging,
-                      onTap: c.running ? null : _pickFiles,
-                    )
-                  : c.mode == AppMode.concat
-                      ? _buildConcatList(items)
-                      : _buildStandardList(items),
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: items.isEmpty
+                        ? _EmptyDropArea(
+                            hint: emptyHint,
+                            releaseHint: l.dropReleaseAdd,
+                            dragging: _dragging,
+                            onTap: c.running ? null : _pickFiles,
+                          )
+                        : c.mode == AppMode.concat
+                            ? _buildConcatList(items)
+                            : _buildStandardList(items),
+                  ),
+                  if (items.isNotEmpty)
+                    Positioned.fill(
+                      child: DragOverlayBanner(
+                        visible: _dragging,
+                        title: l.dropReleaseAppend,
+                        subtitle: emptyHint,
+                      ),
+                    ),
+                  Positioned.fill(
+                    child: DropFeedbackToast(
+                      message: _dropToast,
+                      isWarning: _dropToastWarning,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ],
         ),
@@ -259,10 +320,12 @@ class _QueueWorkspaceState extends State<QueueWorkspace> {
             onTap: c.running ? null : _pickFiles,
           );
         }
+        final item = items[index];
         return _QueueRow(
-          item: items[index],
+          item: item,
           mode: c.mode,
           running: c.running,
+          highlighted: _recentAdded.contains(item.path),
           onRemove: () => c.removeAt(index),
         );
       },
@@ -287,6 +350,7 @@ class _QueueWorkspaceState extends State<QueueWorkspace> {
                 item: item,
                 mode: c.mode,
                 running: c.running,
+                highlighted: _recentAdded.contains(item.path),
                 orderIndex: index,
                 onRemove: () => c.removeAt(index),
               );
@@ -312,12 +376,14 @@ class _QueueRow extends StatefulWidget {
     required this.mode,
     required this.running,
     required this.onRemove,
+    this.highlighted = false,
     this.orderIndex,
   });
 
   final QueueItem item;
   final AppMode mode;
   final bool running;
+  final bool highlighted;
   final VoidCallback onRemove;
   final int? orderIndex;
 
@@ -335,195 +401,213 @@ class _QueueRowState extends State<_QueueRow> {
     final primary = Theme.of(context).colorScheme.primary;
     final item = widget.item;
 
-    final statusColor = switch (item.status) {
-      FileStatus.done => item.hasWarning ? t.statusWarn : t.statusOk,
-      FileStatus.failed => t.statusErr,
-      FileStatus.running => primary,
-      FileStatus.cancelled => t.textFaint,
-      FileStatus.queued => t.textFaint,
-    };
+    return ValueListenableBuilder<int>(
+      valueListenable: item.revision,
+      builder: (context, _, _) {
+        final statusColor = switch (item.status) {
+          FileStatus.done => item.hasWarning ? t.statusWarn : t.statusOk,
+          FileStatus.failed => t.statusErr,
+          FileStatus.running => primary,
+          FileStatus.cancelled => t.textFaint,
+          FileStatus.queued => t.textFaint,
+        };
 
-    final statusLabel = switch (item.status) {
-      FileStatus.done => item.hasWarning ? l.statusDoneWarn : l.statusDone,
-      FileStatus.failed =>
-        item.detail.isNotEmpty ? '${l.statusFailed} (${item.detail})' : l.statusFailed,
-      FileStatus.running => '${(item.progress * 100).round()}%',
-      FileStatus.cancelled => l.statusCancelled,
-      FileStatus.queued => l.statusQueued,
-    };
+        final statusLabel = switch (item.status) {
+          FileStatus.done =>
+            item.hasWarning ? l.statusDoneWarn : l.statusDone,
+          FileStatus.failed => item.detail.isNotEmpty
+              ? '${l.statusFailed} (${item.detail})'
+              : l.statusFailed,
+          FileStatus.running => '${(item.progress * 100).round()}%',
+          FileStatus.cancelled => l.statusCancelled,
+          FileStatus.queued => l.statusQueued,
+        };
 
-    return MouseRegion(
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 5),
-        decoration: BoxDecoration(
-          color: _hovered ? t.hoverBg.withValues(alpha: 0.5) : t.panelBg,
-          borderRadius: BorderRadius.circular(7),
-          border: Border.all(
-            color: item.status == FileStatus.running
+        final bgColor = widget.highlighted
+            ? primary.withValues(alpha: 0.12)
+            : (_hovered ? t.hoverBg.withValues(alpha: 0.5) : t.panelBg);
+        final borderColor = widget.highlighted
+            ? primary.withValues(alpha: 0.65)
+            : (item.status == FileStatus.running
                 ? primary.withValues(alpha: 0.4)
-                : t.hairline,
-          ),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              child: Row(
-                children: [
-                  if (widget.orderIndex != null) ...[
-                    ReorderableDragStartListener(
-                      index: widget.orderIndex!,
-                      enabled: !widget.running,
-                      child: MouseRegion(
-                        cursor: widget.running
-                            ? SystemMouseCursors.basic
-                            : SystemMouseCursors.grab,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(Icons.drag_indicator,
-                                size: 15, color: t.textFaint),
-                            SizedBox(
-                              width: 18,
-                              child: Text(
-                                '${widget.orderIndex! + 1}',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  color: t.textFaint,
-                                  fontFeatures: const [
-                                    FontFeature.tabularFigures(),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                  ],
-                  Container(
-                    width: 28,
-                    height: 28,
-                    decoration: BoxDecoration(
-                      color: t.subtleBg,
-                      borderRadius: BorderRadius.circular(6),
-                      border: Border.all(color: t.hairline),
-                    ),
-                    alignment: Alignment.center,
-                    child: Icon(
-                      item.isVideo
-                          ? Icons.movie_outlined
-                          : Icons.audiotrack_outlined,
-                      size: 15,
-                      color: t.textMuted,
-                    ),
+                : t.hairline);
+
+        return MouseRegion(
+          onEnter: (_) => setState(() => _hovered = true),
+          onExit: (_) => setState(() => _hovered = false),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 240),
+            curve: Curves.easeOut,
+            margin: const EdgeInsets.only(bottom: 5),
+            decoration: BoxDecoration(
+              color: bgColor,
+              borderRadius: BorderRadius.circular(7),
+              border: Border.all(color: borderColor),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 8,
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          item.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w500,
-                            color: t.textPrimary,
+                  child: Row(
+                    children: [
+                      if (widget.orderIndex != null) ...[
+                        ReorderableDragStartListener(
+                          index: widget.orderIndex!,
+                          enabled: !widget.running,
+                          child: MouseRegion(
+                            cursor: widget.running
+                                ? SystemMouseCursors.basic
+                                : SystemMouseCursors.grab,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.drag_indicator,
+                                    size: 15, color: t.textFaint),
+                                SizedBox(
+                                  width: 18,
+                                  child: Text(
+                                    '${widget.orderIndex! + 1}',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      color: t.textFaint,
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
-                        if (item.metaSummary.isNotEmpty)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 1.5),
-                            child: Text(
-                              item.metaSummary,
+                        const SizedBox(width: 6),
+                      ],
+                      Container(
+                        width: 28,
+                        height: 28,
+                        decoration: BoxDecoration(
+                          color: t.subtleBg,
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(color: t.hairline),
+                        ),
+                        alignment: Alignment.center,
+                        child: Icon(
+                          item.isVideo
+                              ? Icons.movie_outlined
+                              : Icons.audiotrack_outlined,
+                          size: 15,
+                          color: t.textMuted,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              item.name,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                fontSize: 11.5,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w500,
+                                color: t.textPrimary,
+                              ),
+                            ),
+                            if (item.metaSummary.isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 1.5),
+                                child: Text(
+                                  item.metaSummary,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    color: t.textMuted,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Text(
+                        statusLabel,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: item.status == FileStatus.running ||
+                                  item.status == FileStatus.done
+                              ? FontWeight.w500
+                              : FontWeight.w400,
+                          color: statusColor,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      if (item.status == FileStatus.done &&
+                          item.outputPath.isNotEmpty) ...[
+                        const SizedBox(width: 6),
+                        Tooltip(
+                          message: l.revealInFolder,
+                          child: InkWell(
+                            onTap: () =>
+                                PlatformShell.revealFile(item.outputPath),
+                            borderRadius: BorderRadius.circular(4),
+                            child: Padding(
+                              padding: const EdgeInsets.all(4),
+                              child: Icon(
+                                Icons.folder_open_outlined,
+                                size: 14,
                                 color: t.textMuted,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
                               ),
                             ),
                           ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Text(
-                    statusLabel,
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: item.status == FileStatus.running ||
-                              item.status == FileStatus.done
-                          ? FontWeight.w500
-                          : FontWeight.w400,
-                      color: statusColor,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                  if (item.status == FileStatus.done &&
-                      item.outputPath.isNotEmpty) ...[
-                    const SizedBox(width: 6),
-                    Tooltip(
-                      message: l.revealInFolder,
-                      child: InkWell(
-                        onTap: () => PlatformShell.revealFile(item.outputPath),
-                        borderRadius: BorderRadius.circular(4),
-                        child: Padding(
-                          padding: const EdgeInsets.all(4),
-                          child: Icon(
-                            Icons.folder_open_outlined,
-                            size: 14,
-                            color: t.textMuted,
-                          ),
                         ),
-                      ),
-                    ),
-                  ],
-                  if (!widget.running) ...[
-                    const SizedBox(width: 4),
-                    Opacity(
-                      opacity: _hovered ? 1.0 : 0.4,
-                      child: Tooltip(
-                        message: l.remove,
-                        child: InkWell(
-                          onTap: widget.onRemove,
-                          borderRadius: BorderRadius.circular(4),
-                          child: Padding(
-                            padding: const EdgeInsets.all(4),
-                            child: Icon(
-                              Icons.close,
-                              size: 14,
-                              color: t.textMuted,
+                      ],
+                      if (!widget.running) ...[
+                        const SizedBox(width: 4),
+                        Opacity(
+                          opacity: _hovered ? 1.0 : 0.4,
+                          child: Tooltip(
+                            message: l.remove,
+                            child: InkWell(
+                              onTap: widget.onRemove,
+                              borderRadius: BorderRadius.circular(4),
+                              child: Padding(
+                                padding: const EdgeInsets.all(4),
+                                child: Icon(
+                                  Icons.close,
+                                  size: 14,
+                                  color: t.textMuted,
+                                ),
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
+                      ],
+                    ],
+                  ),
+                ),
+                if (item.status == FileStatus.running)
+                  LinearProgressIndicator(
+                    value: item.progress > 0 ? item.progress : null,
+                    minHeight: 2,
+                    backgroundColor: t.subtleBg,
+                    color: primary,
+                  ),
+              ],
             ),
-            if (item.status == FileStatus.running)
-              LinearProgressIndicator(
-                value: item.progress > 0 ? item.progress : null,
-                minHeight: 2,
-                backgroundColor: t.subtleBg,
-                color: primary,
-              ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 }
@@ -531,11 +615,13 @@ class _QueueRowState extends State<_QueueRow> {
 class _EmptyDropArea extends StatelessWidget {
   const _EmptyDropArea({
     required this.hint,
+    required this.releaseHint,
     required this.dragging,
     required this.onTap,
   });
 
   final String hint;
+  final String releaseHint;
   final bool dragging;
   final VoidCallback? onTap;
 
@@ -546,41 +632,67 @@ class _EmptyDropArea extends StatelessWidget {
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(10),
-          child: Container(
-            constraints: const BoxConstraints(maxWidth: 400, maxHeight: 190),
-            width: double.infinity,
-            decoration: BoxDecoration(
-              color: dragging
-                  ? primary.withValues(alpha: 0.06)
-                  : t.panelBg.withValues(alpha: 0.45),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(
+        child: AnimatedScale(
+          duration: const Duration(milliseconds: 140),
+          curve: Curves.easeOut,
+          scale: dragging ? 1.025 : 1.0,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(12),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420, maxHeight: 200),
+              child: DashedRoundedBorder(
                 color: dragging
-                    ? primary.withValues(alpha: 0.5)
+                    ? primary.withValues(alpha: 0.85)
                     : t.hairlineStrong,
-              ),
-            ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(
-                  Icons.file_open_outlined,
-                  size: 26,
-                  color: dragging ? primary : t.textFaint,
-                ),
-                const SizedBox(height: 10),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  child: Text(
-                    hint,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 12.5, color: t.textMuted),
+                radius: 12,
+                strokeWidth: dragging ? 1.6 : 1.2,
+                backgroundColor: dragging
+                    ? primary.withValues(alpha: 0.10)
+                    : t.panelBg.withValues(alpha: 0.45),
+                child: SizedBox(
+                  width: double.infinity,
+                  height: double.infinity,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      AnimatedContainer(
+                        duration: const Duration(milliseconds: 140),
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: dragging
+                              ? primary.withValues(alpha: 0.16)
+                              : t.subtleBg,
+                          shape: BoxShape.circle,
+                        ),
+                        alignment: Alignment.center,
+                        child: Icon(
+                          dragging
+                              ? Icons.file_download_outlined
+                              : Icons.file_open_outlined,
+                          size: 20,
+                          color: dragging ? primary : t.textFaint,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 20),
+                        child: Text(
+                          dragging ? releaseHint : hint,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight:
+                                dragging ? FontWeight.w500 : FontWeight.w400,
+                            color: dragging ? primary : t.textMuted,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-              ],
+              ),
             ),
           ),
         ),
@@ -603,16 +715,21 @@ class _BottomDropStrip extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(6),
-        child: Container(
-          height: 36,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(6),
-            border: Border.all(color: t.hairline),
-          ),
-          child: Text(
-            label,
-            style: TextStyle(fontSize: 12, color: t.textFaint),
+        child: DashedRoundedBorder(
+          color: t.hairlineStrong,
+          radius: 6,
+          strokeWidth: 1.0,
+          dashLength: 4.0,
+          gapLength: 3.5,
+          child: SizedBox(
+            height: 36,
+            width: double.infinity,
+            child: Center(
+              child: Text(
+                label,
+                style: TextStyle(fontSize: 12, color: t.textFaint),
+              ),
+            ),
           ),
         ),
       ),

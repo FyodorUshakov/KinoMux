@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -6,6 +8,7 @@ import '../../l10n/l10n_helper.dart';
 import '../../models/app_mode.dart';
 import '../../state/kino_controller.dart';
 import '../../theme/kino_theme.dart';
+import 'drop_feedback.dart';
 import 'form_controls.dart';
 
 class MuxWorkspace extends StatefulWidget {
@@ -19,6 +22,40 @@ class MuxWorkspace extends StatefulWidget {
 
 class _MuxWorkspaceState extends State<MuxWorkspace> {
   bool _dragging = false;
+  String? _dropToast;
+  bool _dropToastWarning = false;
+  Timer? _toastTimer;
+
+  @override
+  void dispose() {
+    _toastTimer?.cancel();
+    super.dispose();
+  }
+
+  void _showImportFeedback(DropImportResult res) {
+    if (!mounted) return;
+    final l = l10nOf(context);
+    final String msg;
+    final bool warn;
+    if (res.added > 0 && res.skipped > 0) {
+      msg = l.dropAddedWithSkipped(res.added, res.skipped);
+      warn = false;
+    } else if (res.added > 0) {
+      msg = l.dropAddedCount(res.added);
+      warn = false;
+    } else {
+      msg = l.dropNoSupported;
+      warn = true;
+    }
+    _toastTimer?.cancel();
+    setState(() {
+      _dropToast = msg;
+      _dropToastWarning = warn;
+    });
+    _toastTimer = Timer(const Duration(milliseconds: 2200), () {
+      if (mounted) setState(() => _dropToast = null);
+    });
+  }
 
   Future<void> _pickVideo() async {
     final res = await FilePicker.platform.pickFiles(
@@ -59,6 +96,13 @@ class _MuxWorkspaceState extends State<MuxWorkspace> {
     widget.controller.updateCommon(() => widget.controller.outDir = dir);
   }
 
+  Future<void> _handleDrop(DropDoneDetails d) async {
+    final c = widget.controller;
+    if (c.running) return;
+    final res = await c.addDroppedPaths(d.files.map((e) => e.path).toList());
+    _showImportFeedback(res);
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = widget.controller;
@@ -67,19 +111,17 @@ class _MuxWorkspaceState extends State<MuxWorkspace> {
     final primary = Theme.of(context).colorScheme.primary;
 
     return DropTarget(
-      onDragEntered: (_) => setState(() => _dragging = true),
+      enable: !c.running,
+      onDragEntered: (_) {
+        if (!c.running) setState(() => _dragging = true);
+      },
       onDragExited: (_) => setState(() => _dragging = false),
       onDragDone: (d) {
         setState(() => _dragging = false);
-        c.addFiles(d.files.map((e) => e.path).toList());
+        _handleDrop(d);
       },
       child: Container(
-        decoration: BoxDecoration(
-          color: t.canvasBg,
-          border: _dragging
-              ? Border.all(color: primary.withValues(alpha: 0.65), width: 1.5)
-              : null,
-        ),
+        color: t.canvasBg,
         child: Column(
           children: [
             Container(
@@ -170,89 +212,123 @@ class _MuxWorkspaceState extends State<MuxWorkspace> {
             ),
 
             Expanded(
-              child: ListView(
-                padding: const EdgeInsets.all(14),
+              child: Stack(
                 children: [
-                  // Video track section
-                  _TrackSection(
-                    title: l.muxVideoTrack,
-                    actionLabel: l.selectFile,
-                    onAction: c.running ? null : _pickVideo,
-                    child: c.muxVideoFile.isEmpty
-                        ? Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                            child: Text(
-                              l.muxEmptyVideo,
-                              style: TextStyle(fontSize: 12, color: t.textFaint),
-                            ),
-                          )
-                        : _TrackFileRow(
-                            path: c.muxVideoFile,
-                            icon: Icons.movie_outlined,
-                            onRemove: c.running
-                                ? null
-                                : () => c.setMuxVideo(''),
-                          ),
-                  ),
-                  const SizedBox(height: 10),
-
-                  // Audio tracks section
-                  _TrackSection(
-                    title: l.muxAudioTracks,
-                    subtitle: l.muxOptional,
-                    actionLabel: l.addTrack,
-                    onAction: c.running ? null : _pickAudio,
-                    child: c.muxAudioFiles.isEmpty
-                        ? Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 10),
-                            child: Text(
-                              '—',
-                              style: TextStyle(fontSize: 12, color: t.textFaint),
-                            ),
-                          )
-                        : Column(
-                            children: [
-                              for (var i = 0; i < c.muxAudioFiles.length; i++)
-                                _TrackFileRow(
-                                  path: c.muxAudioFiles[i],
-                                  icon: Icons.audiotrack_outlined,
+                  Positioned.fill(
+                    child: ListView(
+                      padding: const EdgeInsets.all(14),
+                      children: [
+                        // Video track section
+                        _TrackSection(
+                          title: l.muxVideoTrack,
+                          actionLabel: l.selectFile,
+                          onAction: c.running ? null : _pickVideo,
+                          child: c.muxVideoFile.isEmpty
+                              ? Padding(
+                                  padding:
+                                      const EdgeInsets.symmetric(vertical: 12),
+                                  child: Text(
+                                    l.muxEmptyVideo,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: t.textFaint,
+                                    ),
+                                  ),
+                                )
+                              : _TrackFileRow(
+                                  path: c.muxVideoFile,
+                                  icon: Icons.movie_outlined,
                                   onRemove: c.running
                                       ? null
-                                      : () => c.removeMuxAudioAt(i),
+                                      : () => c.setMuxVideo(''),
                                 ),
-                            ],
-                          ),
-                  ),
-                  const SizedBox(height: 10),
+                        ),
+                        const SizedBox(height: 10),
 
-                  // Subtitle tracks section
-                  _TrackSection(
-                    title: l.muxSubTracks,
-                    subtitle: 'SRT / ASS / VTT / SUP',
-                    actionLabel: l.addTrack,
-                    onAction: c.running ? null : _pickSubtitles,
-                    child: c.muxSubtitleFiles.isEmpty
-                        ? Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 10),
-                            child: Text(
-                              '—',
-                              style: TextStyle(fontSize: 12, color: t.textFaint),
-                            ),
-                          )
-                        : Column(
-                            children: [
-                              for (var i = 0;
-                                  i < c.muxSubtitleFiles.length;
-                                  i++)
-                                _TrackFileRow(
-                                  path: c.muxSubtitleFiles[i],
-                                  icon: Icons.subtitles_outlined,
-                                  onRemove: c.running
-                                      ? null
-                                      : () => c.removeMuxSubtitleAt(i),
+                        // Audio tracks section
+                        _TrackSection(
+                          title: l.muxAudioTracks,
+                          subtitle: l.muxOptional,
+                          actionLabel: l.addTrack,
+                          onAction: c.running ? null : _pickAudio,
+                          child: c.muxAudioFiles.isEmpty
+                              ? Padding(
+                                  padding:
+                                      const EdgeInsets.symmetric(vertical: 10),
+                                  child: Text(
+                                    '—',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: t.textFaint,
+                                    ),
+                                  ),
+                                )
+                              : Column(
+                                  children: [
+                                    for (var i = 0;
+                                        i < c.muxAudioFiles.length;
+                                        i++)
+                                      _TrackFileRow(
+                                        path: c.muxAudioFiles[i],
+                                        icon: Icons.audiotrack_outlined,
+                                        onRemove: c.running
+                                            ? null
+                                            : () => c.removeMuxAudioAt(i),
+                                      ),
+                                  ],
                                 ),
-                            ],
-                          ),
+                        ),
+                        const SizedBox(height: 10),
+
+                        // Subtitle tracks section
+                        _TrackSection(
+                          title: l.muxSubTracks,
+                          subtitle: 'SRT / ASS / VTT / SUP',
+                          actionLabel: l.addTrack,
+                          onAction: c.running ? null : _pickSubtitles,
+                          child: c.muxSubtitleFiles.isEmpty
+                              ? Padding(
+                                  padding:
+                                      const EdgeInsets.symmetric(vertical: 10),
+                                  child: Text(
+                                    '—',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: t.textFaint,
+                                    ),
+                                  ),
+                                )
+                              : Column(
+                                  children: [
+                                    for (var i = 0;
+                                        i < c.muxSubtitleFiles.length;
+                                        i++)
+                                      _TrackFileRow(
+                                        path: c.muxSubtitleFiles[i],
+                                        icon: Icons.subtitles_outlined,
+                                        onRemove: c.running
+                                            ? null
+                                            : () => c.removeMuxSubtitleAt(i),
+                                      ),
+                                  ],
+                                ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Positioned.fill(
+                    child: DragOverlayBanner(
+                      visible: _dragging,
+                      title: l.dropReleaseAppend,
+                      subtitle:
+                          '${l.muxVideoTrack} · ${l.muxAudioTracks} · ${l.muxSubTracks}',
+                    ),
+                  ),
+                  Positioned.fill(
+                    child: DropFeedbackToast(
+                      message: _dropToast,
+                      isWarning: _dropToastWarning,
+                    ),
                   ),
                 ],
               ),

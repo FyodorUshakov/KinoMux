@@ -164,5 +164,16 @@
   "logDoneAll": "完成：{ok} 成功，{fail} 失敗",
   "logStopped": "已停止，完成 {n} 項",
   "logTailWatermark": "輸出完整；已忽略 FLAC 尾部附加資料",
-  "logDecodeWarn": "存在解碼警告，建議確認來源檔案是否完整"
+  "logDecodeWarn": "存在解碼警告，建議確認來源檔案是否完整",
+  "statusReady": "就緒",
+  "qaacOptionalUnconfigured": "未設定（可選）",
+  "qaacMissingRuntime": "缺少 Apple CoreAudio 執行階段",
+  "dropReleaseAdd": "放開滑鼠以加入佇列",
+  "dropReleaseAppend": "放開滑鼠以追加檔案",
+  "dropAddedCount": "已加入 {n} 個檔案",
+  "dropAddedWithSkipped": "已加入 {added} 個檔案（略過 {skipped} 個）",
+  "dropNoSupported": "未找到目前模式支援的檔案格式",
+  "exitConfirmTitle": "正在處理任務",
+  "exitConfirmBody": "目前仍有任務正在執行，確定要中止並離開嗎？",
+  "exitConfirmAction": "中止並離開"
 }

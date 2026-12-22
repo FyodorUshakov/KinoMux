@@ -22,6 +22,19 @@ import '../services/probe.dart';
 import '../services/qaac_manager.dart';
 import '../services/task_runner.dart';
 import '../services/wallpaper_color.dart';
+import '../services/window_controls.dart';
+
+class DropImportResult {
+  const DropImportResult({
+    required this.added,
+    required this.skipped,
+    required this.addedPaths,
+  });
+
+  final int added;
+  final int skipped;
+  final List<String> addedPaths;
+}
 
 /// Central application controller: per-mode queues, presets, dual engines (FFmpeg + qaac),
 /// settings persistence, and batch job execution.
@@ -99,6 +112,10 @@ class KinoController extends ChangeNotifier {
   final ValueNotifier<Locale> localeNotifier =
       ValueNotifier<Locale>(const Locale('zh', 'CN'));
 
+  /// Fine-grained notifiers for high-frequency updates (avoid full-screen rebuilds).
+  final ValueNotifier<int> logRevision = ValueNotifier<int>(0);
+  final ValueNotifier<int> progressRevision = ValueNotifier<int>(0);
+
   final Map<String, double> _jobProgress = {};
   List<Job> _jobs = [];
   List<QueueItem?> _jobItems = [];
@@ -108,6 +125,9 @@ class KinoController extends ChangeNotifier {
   final List<TaskRunner> _runners = [];
   String? _concatListFile;
   final Completer<void> _ready = Completer<void>();
+  Timer? _logNotifyTimer;
+  Timer? _progressNotifyTimer;
+  bool _disposed = false;
 
   Future<void> get ready => _ready.future;
 
@@ -123,6 +143,32 @@ class KinoController extends ChangeNotifier {
 
   bool get hasFailedItems =>
       items.any((item) => item.status == FileStatus.failed);
+
+  /// True on Windows when qaac64.exe was found on disk but `--check` failed
+  /// (typically due to missing Apple CoreAudioToolbox runtime).
+  bool get qaacHasBinaryButBroken =>
+      QaacManager.supported && qaacDir.isNotEmpty && !qaacReady;
+
+  /// Extracts a concise version token from `ffmpeg -version` first line.
+  String get ffmpegShortVersion {
+    final m = RegExp(r'ffmpeg version\s+([^\s]+)', caseSensitive: false)
+        .firstMatch(ffmpegStatus);
+    if (m == null) return '';
+    final raw = m.group(1)!;
+    // Trim long build suffixes like `7.1.1-essentials_build-www.gyan.dev`
+    final dash = raw.indexOf('-');
+    if (dash > 0 && RegExp(r'^\d+\.\d+').hasMatch(raw.substring(0, dash))) {
+      return raw.substring(0, dash);
+    }
+    return raw.length > 20 ? '${raw.substring(0, 20)}…' : raw;
+  }
+
+  /// Extracts a concise version token from `qaac64 --check` first line.
+  String get qaacShortVersion {
+    final m = RegExp(r'qaac\s+([0-9][^\s,]*)', caseSensitive: false)
+        .firstMatch(qaacStatus);
+    return m?.group(1) ?? '';
+  }
 
   List<UserPreset> presetsFor(AppMode m) {
     final builtIn = UserPreset.builtInPresets(qaacAvailable: qaacReady)
@@ -183,61 +229,130 @@ class KinoController extends ChangeNotifier {
     }
   }
 
-  void addFiles(List<String> paths) {
-    if (running) return;
-    if (mode == AppMode.mux) {
-      _addMuxFiles(paths);
-      return;
+  DropImportResult addFiles(List<String> paths) {
+    if (running || paths.isEmpty) {
+      return const DropImportResult(added: 0, skipped: 0, addedPaths: []);
     }
-    final list = _queues[mode]!;
+    if (mode == AppMode.mux) {
+      return _addMuxFiles(paths);
+    }
+    final targetMode = mode;
+    final list = _queues[targetMode]!;
     final existing = list.map((e) => e.path).toSet();
-    var added = 0;
+    final addedPaths = <String>[];
+    var skipped = 0;
     for (final p in paths) {
       if (acceptsFile(p) && !existing.contains(p)) {
         final item = QueueItem(p);
-        _initItemMeta(item);
         list.add(item);
         existing.add(p);
-        added++;
+        addedPaths.add(p);
+        _initItemMeta(item, targetMode);
+      } else {
+        skipped++;
       }
     }
-    if (added > 0) {
+    if (addedPaths.isNotEmpty) {
       notifyListeners();
     }
+    return DropImportResult(
+      added: addedPaths.length,
+      skipped: skipped,
+      addedPaths: addedPaths,
+    );
   }
 
-  void _addMuxFiles(List<String> paths) {
-    var changed = false;
+  DropImportResult _addMuxFiles(List<String> paths) {
+    final addedPaths = <String>[];
+    var skipped = 0;
     for (final p in paths) {
       if (isVideoExtension(p) && muxVideoFile.isEmpty) {
         muxVideoFile = p;
-        changed = true;
+        addedPaths.add(p);
       } else if (isAudioExtension(p) && !muxAudioFiles.contains(p)) {
         muxAudioFiles.add(p);
-        changed = true;
+        addedPaths.add(p);
       } else if (isSubtitleExtension(p) && !muxSubtitleFiles.contains(p)) {
         muxSubtitleFiles.add(p);
-        changed = true;
+        addedPaths.add(p);
+      } else {
+        skipped++;
       }
     }
-    if (changed) notifyListeners();
+    if (addedPaths.isNotEmpty) notifyListeners();
+    return DropImportResult(
+      added: addedPaths.length,
+      skipped: skipped,
+      addedPaths: addedPaths,
+    );
   }
 
-  Future<void> addFolder(String dir) async {
-    if (running) return;
+  Future<DropImportResult> addFolder(String dir) async {
+    if (running) {
+      return const DropImportResult(added: 0, skipped: 0, addedPaths: []);
+    }
     final found = <String>[];
+    var ignoredInDir = 0;
     try {
       await for (final entity
           in Directory(dir).list(recursive: true, followLinks: false)) {
-        if (entity is File && acceptsFile(entity.path)) {
-          found.add(entity.path);
+        if (entity is File) {
+          if (acceptsFile(entity.path)) {
+            found.add(entity.path);
+          } else {
+            ignoredInDir++;
+          }
         }
       }
     } catch (e) {
       addLog('[warn] $e');
     }
     found.sort();
-    addFiles(found);
+    final res = addFiles(found);
+    return DropImportResult(
+      added: res.added,
+      skipped: res.skipped + (res.added == 0 ? ignoredInDir : 0),
+      addedPaths: res.addedPaths,
+    );
+  }
+
+  /// Handles mixed dropped files and folders in one pass and reports counts.
+  Future<DropImportResult> addDroppedPaths(List<String> paths) async {
+    if (running || paths.isEmpty) {
+      return const DropImportResult(added: 0, skipped: 0, addedPaths: []);
+    }
+    var totalAdded = 0;
+    var totalSkipped = 0;
+    final addedPaths = <String>[];
+    final looseFiles = <String>[];
+
+    for (final path in paths) {
+      bool isDir = false;
+      try {
+        isDir = await Directory(path).exists();
+      } catch (_) {}
+      if (isDir) {
+        final r = await addFolder(path);
+        totalAdded += r.added;
+        totalSkipped += r.skipped;
+        addedPaths.addAll(r.addedPaths);
+      } else {
+        looseFiles.add(path);
+      }
+    }
+
+    if (looseFiles.isNotEmpty) {
+      final r = addFiles(looseFiles);
+      totalAdded += r.added;
+      totalSkipped += r.skipped;
+      addedPaths.addAll(r.addedPaths);
+    }
+
+    return DropImportResult(
+      added: totalAdded,
+      skipped: totalSkipped,
+      addedPaths: addedPaths,
+    );
   }
 
   void removeAt(int index) {
@@ -269,6 +384,8 @@ class KinoController extends ChangeNotifier {
     }
     doneCount = 0;
     failedCount = 0;
+    totalJobs = 0;
+    WindowControls.setTaskbarProgress(TaskbarProgressState.none);
     notifyListeners();
   }
 
@@ -306,15 +423,24 @@ class KinoController extends ChangeNotifier {
 
   // ------------------------------------------------------------- Probing
 
-  void _initItemMeta(QueueItem item) {
-    try {
-      item.sizeMb = File(item.path).lengthSync() / (1024 * 1024);
-    } catch (_) {}
+  void _initItemMeta(QueueItem item, AppMode targetMode) {
     item.format = extensionOf(item.path);
-    _probeItemMeta(item);
+    _probeItemMeta(item, targetMode);
   }
 
-  Future<void> _probeItemMeta(QueueItem item) async {
+  bool _itemStillInQueue(QueueItem item, AppMode targetMode) =>
+      !_disposed && (_queues[targetMode]?.contains(item) ?? false);
+
+  Future<void> _probeItemMeta(QueueItem item, AppMode targetMode) async {
+    try {
+      final bytes = await File(item.path).length();
+      if (!_itemStillInQueue(item, targetMode)) return;
+      item.sizeMb = bytes / (1024 * 1024);
+      item.markChanged();
+    } catch (_) {}
+
+    if (!_itemStillInQueue(item, targetMode)) return;
+
     var dir = ffmpegDir;
     if (dir.isEmpty) {
       try {
@@ -323,8 +449,14 @@ class KinoController extends ChangeNotifier {
         return;
       }
     }
-    final info = await MediaProbe.info(dir, item.path);
-    if (info == null) return;
+    if (!_itemStillInQueue(item, targetMode)) return;
+
+    final info = await MediaProbe.scheduleInfo(
+      dir,
+      item.path,
+      isCancelled: () => !_itemStillInQueue(item, targetMode),
+    );
+    if (info == null || !_itemStillInQueue(item, targetMode)) return;
     item.durationSec = info.durationSec;
     item.bitrateKbps = info.bitrateKbps;
     item.audioCodec = info.audioCodec;
@@ -337,7 +469,7 @@ class KinoController extends ChangeNotifier {
     item.channels = info.channels;
     item.hasAudio = info.hasAudio;
     item.hasVideo = info.hasVideo;
-    notifyListeners();
+    item.markChanged();
   }
 
   // ------------------------------------------------------------- Command Preview
@@ -589,6 +721,44 @@ class KinoController extends ChangeNotifier {
 
   // ------------------------------------------------------------- Logging
 
+  void _scheduleLogNotify() {
+    if (_disposed || _logNotifyTimer != null) return;
+    _logNotifyTimer = Timer(const Duration(milliseconds: 60), () {
+      _logNotifyTimer = null;
+      if (!_disposed) logRevision.value++;
+    });
+  }
+
+  void _flushLogNotify() {
+    _logNotifyTimer?.cancel();
+    _logNotifyTimer = null;
+    if (!_disposed) logRevision.value++;
+  }
+
+  void _scheduleProgressNotify() {
+    if (_disposed || _progressNotifyTimer != null) return;
+    _progressNotifyTimer = Timer(const Duration(milliseconds: 50), () {
+      _progressNotifyTimer = null;
+      if (_disposed) return;
+      progressRevision.value++;
+      if (running) {
+        final p = overallProgress;
+        WindowControls.setTaskbarProgress(
+          p > 0
+              ? TaskbarProgressState.normal
+              : TaskbarProgressState.indeterminate,
+          p,
+        );
+      }
+    });
+  }
+
+  void _flushProgressNotify() {
+    _progressNotifyTimer?.cancel();
+    _progressNotifyTimer = null;
+    if (!_disposed) progressRevision.value++;
+  }
+
   void addLog(String line) {
     final now = DateTime.now();
     final ts = '${now.hour.toString().padLeft(2, '0')}:'
@@ -598,12 +768,12 @@ class KinoController extends ChangeNotifier {
     if (logLines.length > 3000) {
       logLines.removeRange(0, logLines.length - 3000);
     }
-    notifyListeners();
+    _scheduleLogNotify();
   }
 
   void clearLog() {
     logLines.clear();
-    notifyListeners();
+    _flushLogNotify();
   }
 
   // ------------------------------------------------------------- Execution
@@ -644,6 +814,7 @@ class KinoController extends ChangeNotifier {
     running = true;
     cancelRequested = false;
     startedAt = DateTime.now();
+    WindowControls.setTaskbarProgress(TaskbarProgressState.indeterminate);
     notifyListeners();
 
     // Ensure required engines are ready
@@ -661,17 +832,22 @@ class KinoController extends ChangeNotifier {
     if (needsFfmpeg && !ffmpegReady) {
       addLog('[error] FFmpeg not available: $ffmpegStatus');
       running = false;
+      WindowControls.setTaskbarProgress(TaskbarProgressState.error, 1.0);
+      _flushLogNotify();
       notifyListeners();
       return;
     }
     if (needsQaac && !qaacReady) {
       addLog('[error] qaac not available: $qaacStatus');
       running = false;
+      WindowControls.setTaskbarProgress(TaskbarProgressState.error, 1.0);
+      _flushLogNotify();
       notifyListeners();
       return;
     }
     if (cancelRequested) {
       running = false;
+      WindowControls.setTaskbarProgress(TaskbarProgressState.none);
       notifyListeners();
       return;
     }
@@ -775,6 +951,7 @@ class KinoController extends ChangeNotifier {
       item.progress = 0;
       item.hasWarning = false;
       item.detail = '';
+      item.markChanged();
     }
 
     _nextJob = 0;
@@ -783,6 +960,8 @@ class KinoController extends ChangeNotifier {
     _runners.clear();
 
     addLog(l10n((a) => a.logStarted(totalJobs), 'Started: $totalJobs'));
+    _flushLogNotify();
+    _flushProgressNotify();
     notifyListeners();
 
     final workers = (mode == AppMode.audio || mode == AppMode.video)
@@ -799,14 +978,23 @@ class KinoController extends ChangeNotifier {
     _cleanupConcatList();
 
     if (cancelled) {
+      WindowControls.setTaskbarProgress(TaskbarProgressState.none);
       addLog(l10n((a) => a.logStopped(doneCount), 'Stopped ($doneCount done)'));
     } else {
+      WindowControls.setTaskbarProgress(
+        failedCount > 0
+            ? TaskbarProgressState.error
+            : TaskbarProgressState.none,
+        1.0,
+      );
       addLog(l10n(
         (a) => a.logDoneAll(doneCount, failedCount),
         'Finished: $doneCount ok, $failedCount failed',
       ));
     }
-    notifyListeners();
+    _flushLogNotify();
+    _flushProgressNotify();
+    if (!_disposed) notifyListeners();
   }
 
   void stop() {
@@ -815,7 +1003,8 @@ class KinoController extends ChangeNotifier {
     for (final r in List<TaskRunner>.of(_runners)) {
       r.killAll();
     }
-    notifyListeners();
+    WindowControls.setTaskbarProgress(TaskbarProgressState.none);
+    if (!_disposed) notifyListeners();
   }
 
   void _worker() async {
@@ -838,13 +1027,15 @@ class KinoController extends ChangeNotifier {
     if (item != null) {
       item.status = FileStatus.running;
       item.progress = 0;
+      item.markChanged();
     } else if (mode == AppMode.concat) {
       for (final i in items) {
         i.status = FileStatus.running;
         i.progress = 0;
+        i.markChanged();
       }
     }
-    notifyListeners();
+    _scheduleProgressNotify();
 
     final jobRunner = TaskRunner(
       ffmpegDir: ffmpegDir,
@@ -854,12 +1045,14 @@ class KinoController extends ChangeNotifier {
         _jobProgress[job.outputPath] = p;
         if (item != null) {
           item.progress = p;
+          item.markChanged();
         } else if (mode == AppMode.concat) {
           for (final i in items) {
             i.progress = p;
+            i.markChanged();
           }
         }
-        notifyListeners();
+        _scheduleProgressNotify();
       },
       isCancelled: () => cancelRequested,
     );
@@ -873,13 +1066,15 @@ class KinoController extends ChangeNotifier {
       if (item != null) {
         item.status = FileStatus.cancelled;
         item.progress = 0;
+        item.markChanged();
       } else if (mode == AppMode.concat) {
         for (final i in items) {
           i.status = FileStatus.cancelled;
           i.progress = 0;
+          i.markChanged();
         }
       }
-      notifyListeners();
+      _flushProgressNotify();
       return;
     }
 
@@ -895,11 +1090,13 @@ class KinoController extends ChangeNotifier {
         item.status = FileStatus.done;
         item.progress = 1.0;
         item.hasWarning = result.hasDecodeWarning;
+        item.markChanged();
       } else if (mode == AppMode.concat) {
         for (final i in items) {
           i.status = FileStatus.done;
           i.progress = 1.0;
           i.hasWarning = result.hasDecodeWarning;
+          i.markChanged();
         }
       }
     } else {
@@ -907,15 +1104,18 @@ class KinoController extends ChangeNotifier {
       if (item != null) {
         item.status = FileStatus.failed;
         item.detail = result.errorText;
+        item.markChanged();
       } else if (mode == AppMode.concat) {
         for (final i in items) {
           i.status = FileStatus.failed;
           i.detail = result.errorText;
+          i.markChanged();
         }
       }
       addLog('[error] ${job.label} (${result.errorText})');
     }
-    notifyListeners();
+    _flushProgressNotify();
+    _flushLogNotify();
   }
 
   void _cleanupConcatList() {
@@ -958,7 +1158,7 @@ class KinoController extends ChangeNotifier {
       }
     } catch (_) {}
 
-    notifyListeners();
+    if (!_disposed) notifyListeners();
     await refreshEngines();
     if (!_ready.isCompleted) _ready.complete();
   }
@@ -983,9 +1183,15 @@ class KinoController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
+    stop();
+    _logNotifyTimer?.cancel();
+    _progressNotifyTimer?.cancel();
     themeSeed.dispose();
     themeModeNotifier.dispose();
     localeNotifier.dispose();
+    logRevision.dispose();
+    progressRevision.dispose();
     super.dispose();
   }
 }

@@ -520,4 +520,42 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get logDecodeWarn =>
       'Обнаружены предупреждения декодирования; проверьте исходник';
+
+  @override
+  String get statusReady => 'Готово';
+
+  @override
+  String get qaacOptionalUnconfigured => 'Не настроен (необязательно)';
+
+  @override
+  String get qaacMissingRuntime => 'Отсутствует Apple CoreAudio runtime';
+
+  @override
+  String get dropReleaseAdd => 'Отпустите, чтобы добавить в очередь';
+
+  @override
+  String get dropReleaseAppend => 'Отпустите, чтобы добавить файлы';
+
+  @override
+  String dropAddedCount(int n) {
+    return 'Добавлено файлов: $n';
+  }
+
+  @override
+  String dropAddedWithSkipped(int added, int skipped) {
+    return 'Добавлено: $added (пропущено: $skipped)';
+  }
+
+  @override
+  String get dropNoSupported => 'Нет файлов, поддерживаемых текущим режимом';
+
+  @override
+  String get exitConfirmTitle => 'Выполняются задачи';
+
+  @override
+  String get exitConfirmBody =>
+      'Обработка ещё идёт. Остановить задачи и выйти?';
+
+  @override
+  String get exitConfirmAction => 'Остановить и выйти';
 }

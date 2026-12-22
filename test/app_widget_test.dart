@@ -95,4 +95,79 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(ModernColorPicker), findsNothing);
   });
+
+  testWidgets(
+      'Sidebar shows unified single-row engine status while bottom bar stays task-focused',
+      (tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final controller = KinoController(autoInit: false);
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(KinoMuxApp(controller: controller));
+    await tester.pumpAndSettle();
+
+    // Missing FFmpeg -> sidebar shows missing, bottom bar shows Ready
+    expect(find.text('未找到 FFmpeg'), findsOneWidget);
+    expect(find.text('就绪'), findsOneWidget);
+
+    // FFmpeg ready only -> sidebar shows FFmpeg (not '引擎就绪'), bottom bar has no ffmpeg version
+    controller
+      ..ffmpegReady = true
+      ..ffmpegDir = '/opt/homebrew/bin'
+      ..ffmpegStatus = 'ffmpeg version 7.1.1-essentials_build Copyright (c) 2000-2025'
+      ..qaacReady = false;
+    controller.notifyListeners();
+    await tester.pumpAndSettle();
+
+    expect(controller.ffmpegShortVersion, '7.1.1');
+    expect(find.text('FFmpeg'), findsWidgets);
+    expect(find.textContaining('ffmpeg version'), findsNothing);
+    expect(find.text('就绪'), findsOneWidget);
+
+    // Both FFmpeg & qaac ready -> single row shows 'FFmpeg · qaac'
+    controller
+      ..qaacReady = true
+      ..qaacDir = r'C:\qaac'
+      ..qaacStatus = 'qaac 2.85, CoreAudioToolbox 7.10.9.0';
+    controller.notifyListeners();
+    await tester.pumpAndSettle();
+
+    expect(controller.qaacShortVersion, '2.85');
+    expect(find.text('FFmpeg · qaac'), findsOneWidget);
+  });
+
+  testWidgets(
+      'addFiles returns accurate DropImportResult and updates bottom queue count and log notifier',
+      (tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final controller = KinoController(autoInit: false);
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(KinoMuxApp(controller: controller));
+    await tester.pumpAndSettle();
+
+    final res = controller.addFiles([
+      '/tmp/song_a.flac',
+      '/tmp/song_b.wav',
+      '/tmp/notes.txt',
+      '/tmp/song_a.flac', // duplicate
+    ]);
+    expect(res.added, 2);
+    expect(res.skipped, 2);
+    expect(res.addedPaths, ['/tmp/song_a.flac', '/tmp/song_b.wav']);
+
+    await tester.pumpAndSettle();
+    expect(find.text('就绪 · 2 项'), findsOneWidget);
+
+    // Throttled log notification updates StatusLogBar independently
+    controller.addLog('hello from ffmpeg');
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('日志 (1)'), findsOneWidget);
+  });
 }

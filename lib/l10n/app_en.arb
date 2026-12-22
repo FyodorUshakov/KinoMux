@@ -168,5 +168,18 @@
   "logStopped": "Stopped ({n} done)",
   "@logStopped": {"placeholders": {"n": {"type": "int"}}},
   "logTailWatermark": "Output intact; ignored trailing FLAC data",
-  "logDecodeWarn": "Decode warnings encountered; check source integrity"
+  "logDecodeWarn": "Decode warnings encountered; check source integrity",
+  "statusReady": "Ready",
+  "qaacOptionalUnconfigured": "Not configured (optional)",
+  "qaacMissingRuntime": "Missing Apple CoreAudio runtime",
+  "dropReleaseAdd": "Release to add to queue",
+  "dropReleaseAppend": "Release to append files",
+  "dropAddedCount": "Added {n} file(s)",
+  "@dropAddedCount": {"placeholders": {"n": {"type": "int"}}},
+  "dropAddedWithSkipped": "Added {added} file(s) ({skipped} skipped)",
+  "@dropAddedWithSkipped": {"placeholders": {"added": {"type": "int"}, "skipped": {"type": "int"}}},
+  "dropNoSupported": "No supported files for current mode",
+  "exitConfirmTitle": "Jobs in progress",
+  "exitConfirmBody": "Encoding is still running. Stop all tasks and exit?",
+  "exitConfirmAction": "Stop & Exit"
 }

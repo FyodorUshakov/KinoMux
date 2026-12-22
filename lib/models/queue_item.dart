@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 import 'app_mode.dart';
 
 enum FileStatus { queued, running, done, failed, cancelled }
@@ -6,11 +8,14 @@ class QueueItem {
   QueueItem(this.path);
 
   final String path;
+  final ValueNotifier<int> revision = ValueNotifier<int>(0);
   FileStatus status = FileStatus.queued;
   String detail = '';
   double progress = 0; // 0.0 - 1.0
   String outputPath = '';
   bool hasWarning = false;
+
+  void markChanged() => revision.value++;
 
   // Probed metadata
   String format = '';

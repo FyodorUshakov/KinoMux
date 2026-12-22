@@ -16,7 +16,7 @@ class WallpaperColor {
     if (!supported) return null;
     final buf = calloc<Uint16>(260);
     try {
-      final ok = SystemParametersInfo(SPI_GETDESKWALLPAPER, 0, buf, 0);
+      final ok = SystemParametersInfo(SPI_GETDESKWALLPAPER, 260, buf, 0);
       if (ok == 0) return null;
       final chars = buf.asTypedList(260);
       final end = chars.indexOf(0);

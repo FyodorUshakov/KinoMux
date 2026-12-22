@@ -519,4 +519,42 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get logDecodeWarn =>
       'Decode warnings encountered; check source integrity';
+
+  @override
+  String get statusReady => 'Ready';
+
+  @override
+  String get qaacOptionalUnconfigured => 'Not configured (optional)';
+
+  @override
+  String get qaacMissingRuntime => 'Missing Apple CoreAudio runtime';
+
+  @override
+  String get dropReleaseAdd => 'Release to add to queue';
+
+  @override
+  String get dropReleaseAppend => 'Release to append files';
+
+  @override
+  String dropAddedCount(int n) {
+    return 'Added $n file(s)';
+  }
+
+  @override
+  String dropAddedWithSkipped(int added, int skipped) {
+    return 'Added $added file(s) ($skipped skipped)';
+  }
+
+  @override
+  String get dropNoSupported => 'No supported files for current mode';
+
+  @override
+  String get exitConfirmTitle => 'Jobs in progress';
+
+  @override
+  String get exitConfirmBody =>
+      'Encoding is still running. Stop all tasks and exit?';
+
+  @override
+  String get exitConfirmAction => 'Stop & Exit';
 }
