@@ -18,9 +18,11 @@ const subtitleExtensions = {
   'srt', 'ass', 'ssa', 'vtt', 'sup', 'sub', 'idx',
 };
 
-/// Formats that qaac64.exe can decode natively without an FFmpeg WAV pipe.
+/// Formats that qaac64.exe can decode reliably without an FFmpeg WAV pipe.
+/// Note: `.m4a` / `.alac` are intentionally routed through the FFmpeg pipe because
+/// real-world Apple Music / iTunes MP4 atoms can crash qaac64's built-in reader (0xC0000005).
 const qaacNativeExtensions = {
-  'flac', 'wav', 'alac', 'm4a', 'aif', 'aiff', 'caf',
+  'flac', 'wav', 'aif', 'aiff', 'caf',
 };
 
 String extensionOf(String path) {

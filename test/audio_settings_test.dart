@@ -69,9 +69,29 @@ void main() {
       expect(job.args, contains('--copy-artwork'));
       expect(job.args, contains('--no-smart-padding'));
       expect(job.args.last, 'C:/a/song.flac');
+      expect(job.fallbackPipeArgs, containsAllInOrder(['-f', 'wav', 'pipe:1']));
+      expect(job.fallbackQaacPipeArgs.last, '-');
     });
 
-    test('non-native input (mp4/opus) automatically uses FFmpeg -> qaac pipe', () {
+    test('ALAC / m4a files route through FFmpeg -> qaac pipe and preserve tags/artwork', () {
+      final s = AudioSettings(
+        codec: AudioCodec.aac,
+        aacBackend: AacBackend.qaac,
+        qaacMode: QaacMode.tvbr,
+        qaacQuality: 127,
+        copyMetadata: true,
+        qaacCopyArtwork: true,
+      );
+      final job = JobBuilder.audioJob(s, QueueItem('C:/a/alac_song.m4a'), 'C:/out');
+      expect(job.engine, JobEngine.ffmpegToQaac);
+      expect(job.args, containsAllInOrder(['-f', 'wav', 'pipe:1']));
+      expect(job.pipeArgs, containsAllInOrder(['-V', '127']));
+      expect(job.pipeArgs, contains('--ignorelength'));
+      expect(job.copyPipeMetadata, isTrue);
+      expect(job.copyPipeArtwork, isTrue);
+    });
+
+    test('non-native video input (mp4) uses FFmpeg -> qaac pipe without copying video stream as artwork', () {
       final s = AudioSettings(
         codec: AudioCodec.aac,
         aacBackend: AacBackend.qaac,
@@ -84,6 +104,7 @@ void main() {
       expect(job.pipeArgs, containsAllInOrder(['--he', '-v', '96']));
       expect(job.pipeArgs, contains('--ignorelength'));
       expect(job.pipeArgs, isNot(contains('--copy-artwork')));
+      expect(job.copyPipeArtwork, isFalse);
       expect(job.pipeArgs.last, '-');
     });
   });

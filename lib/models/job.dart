@@ -10,6 +10,10 @@ class Job {
     required this.engine,
     required this.args,
     this.pipeArgs = const [],
+    this.fallbackPipeArgs = const [],
+    this.fallbackQaacPipeArgs = const [],
+    this.copyPipeMetadata = false,
+    this.copyPipeArtwork = false,
     this.expectedDurationSec,
   });
 
@@ -24,6 +28,15 @@ class Job {
 
   /// Secondary downstream process args (qaac64) when [engine] is [JobEngine.ffmpegToQaac].
   final List<String> pipeArgs;
+
+  /// Optional FFmpeg -> WAV pipe fallback args if direct [JobEngine.qaac] fails.
+  final List<String> fallbackPipeArgs;
+  final List<String> fallbackQaacPipeArgs;
+
+  /// When running via [JobEngine.ffmpegToQaac], remux metadata/artwork from [input]
+  /// into [outputPath] after qaac finishes encoding.
+  final bool copyPipeMetadata;
+  final bool copyPipeArtwork;
 
   /// Optional total expected duration (used for concat jobs with multiple inputs).
   final double? expectedDurationSec;

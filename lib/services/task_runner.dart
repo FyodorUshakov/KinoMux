@@ -225,8 +225,35 @@ class TaskRunner {
     }
 
     final ok = code == 0 && File(job.outputPath).existsSync();
-    if (ok) onProgress(1.0);
-    return JobResult(ok: ok, exitCode: code, errorText: ok ? '' : 'exit=$code');
+    if (ok) {
+      onProgress(1.0);
+      return JobResult(ok: true, exitCode: code);
+    }
+
+    // Automatic fallback: if direct qaac decode failed (e.g., 0xC0000005 on quirky tags/atoms)
+    // and FFmpeg is available, retry cleanly via FFmpeg -> WAV pipe -> qaac.
+    if (ffmpegDir.isNotEmpty &&
+        job.fallbackPipeArgs.isNotEmpty &&
+        job.fallbackQaacPipeArgs.isNotEmpty) {
+      _cleanupPartial(job.outputPath);
+      onLog(
+        '[warn] qaac direct decode failed (exit=$code); retrying via FFmpeg WAV pipe...',
+      );
+      final pipeJob = Job(
+        label: job.label,
+        input: job.input,
+        outputPath: job.outputPath,
+        engine: JobEngine.ffmpegToQaac,
+        args: job.fallbackPipeArgs,
+        pipeArgs: job.fallbackQaacPipeArgs,
+        copyPipeMetadata: job.copyPipeMetadata,
+        copyPipeArtwork: job.copyPipeArtwork,
+        expectedDurationSec: job.expectedDurationSec,
+      );
+      return _runPipe(pipeJob);
+    }
+
+    return JobResult(ok: false, exitCode: code, errorText: 'exit=$code');
   }
 
   Future<JobResult> _runPipe(Job job) async {
@@ -236,6 +263,19 @@ class TaskRunner {
     }
 
     onLog('> ${job.displayCommand}');
+
+    final needsPostRemux =
+        (job.copyPipeMetadata || job.copyPipeArtwork) && job.input.isNotEmpty;
+    final tempOutPath = needsPostRemux
+        ? '${job.outputPath}.kinomux_tmp.m4a'
+        : job.outputPath;
+    final effectiveQaacArgs = List<String>.of(job.pipeArgs);
+    if (needsPostRemux) {
+      final outIdx = effectiveQaacArgs.indexOf('-o');
+      if (outIdx >= 0 && outIdx + 1 < effectiveQaacArgs.length) {
+        effectiveQaacArgs[outIdx + 1] = tempOutPath;
+      }
+    }
 
     Process? ffProc;
     Process qaacProc;
@@ -248,7 +288,7 @@ class TaskRunner {
       );
       qaacProc = await Process.start(
         QaacManager.exePath(qaacDir),
-        job.pipeArgs,
+        effectiveQaacArgs,
         workingDirectory: qaacDir,
         includeParentEnvironment: true,
       );
@@ -314,17 +354,101 @@ class TaskRunner {
     _activeProcs.remove(qaacProc);
 
     if (isCancelled()) {
+      _cleanupPartial(tempOutPath);
       _cleanupPartial(job.outputPath);
       return JobResult(ok: false, exitCode: codes[1], cancelled: true);
     }
 
-    final ok = codes[0] == 0 && codes[1] == 0 && File(job.outputPath).existsSync();
+    final pipeOk =
+        codes[0] == 0 && codes[1] == 0 && File(tempOutPath).existsSync();
+    if (!pipeOk) {
+      _cleanupPartial(tempOutPath);
+      return JobResult(
+        ok: false,
+        exitCode: codes[1] != 0 ? codes[1] : codes[0],
+        errorText: 'ffmpeg=${codes[0]}, qaac=${codes[1]}',
+      );
+    }
+
+    if (needsPostRemux) {
+      final remuxed = await _remuxPipeMetadata(
+        encodedTmp: tempOutPath,
+        originalInput: job.input,
+        finalOutput: job.outputPath,
+        copyMetadata: job.copyPipeMetadata,
+        copyArtwork: job.copyPipeArtwork,
+      );
+      if (remuxed) {
+        _cleanupPartial(tempOutPath);
+      } else {
+        // Remux failed (e.g. unsupported cover format): keep the valid qaac audio output.
+        onLog('[warn] Metadata/artwork remux skipped; keeping encoded audio');
+        try {
+          if (File(job.outputPath).existsSync()) {
+            File(job.outputPath).deleteSync();
+          }
+          File(tempOutPath).renameSync(job.outputPath);
+        } catch (_) {
+          _cleanupPartial(tempOutPath);
+        }
+      }
+    }
+
+    final ok = File(job.outputPath).existsSync();
     if (ok) onProgress(1.0);
     return JobResult(
       ok: ok,
-      exitCode: codes[1] != 0 ? codes[1] : codes[0],
-      errorText: ok ? '' : 'ffmpeg=${codes[0]}, qaac=${codes[1]}',
+      exitCode: ok ? 0 : -1,
+      errorText: ok ? '' : 'output missing',
     );
+  }
+
+  Future<bool> _remuxPipeMetadata({
+    required String encodedTmp,
+    required String originalInput,
+    required String finalOutput,
+    required bool copyMetadata,
+    required bool copyArtwork,
+  }) async {
+    final args = <String>[
+      '-hide_banner',
+      '-loglevel',
+      'error',
+      '-y',
+      '-i',
+      encodedTmp,
+      '-i',
+      originalInput,
+      '-map',
+      '0:a:0',
+      if (copyArtwork) ...[
+        '-map',
+        '1:v?',
+        '-disposition:v:0',
+        'attached_pic',
+      ],
+      '-c',
+      'copy',
+      '-map_metadata',
+      copyMetadata ? '1' : '-1',
+      '-movflags',
+      '+faststart',
+      finalOutput,
+    ];
+    try {
+      final proc = await Process.start(
+        FfmpegManager.exePath(ffmpegDir),
+        args,
+        workingDirectory: ffmpegDir,
+        includeParentEnvironment: true,
+      );
+      _activeProcs.add(proc);
+      final code = await proc.exitCode;
+      _activeProcs.remove(proc);
+      return code == 0 && File(finalOutput).existsSync();
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<bool> _isBenignTailWatermark(

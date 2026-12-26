@@ -19,6 +19,7 @@ class JobBuilder {
     final dir = _dirFor(outDir, item.path);
     final outPath = s.outputPathFor(item.path, dir);
     if (s.usesQaac) {
+      final canCopyArtwork = s.qaacCopyArtwork && !isVideoExtension(item.path);
       if (s.needsQaacPipe(item.path)) {
         return Job(
           label: item.name,
@@ -27,6 +28,8 @@ class JobBuilder {
           engine: JobEngine.ffmpegToQaac,
           args: s.buildFfmpegToQaacPipeArgs(item.path),
           pipeArgs: s.buildQaacArgs(item.path, dir, fromPipe: true),
+          copyPipeMetadata: s.copyMetadata,
+          copyPipeArtwork: canCopyArtwork,
           expectedDurationSec: item.durationSec,
         );
       }
@@ -36,6 +39,10 @@ class JobBuilder {
         outputPath: outPath,
         engine: JobEngine.qaac,
         args: s.buildQaacArgs(item.path, dir, fromPipe: false),
+        fallbackPipeArgs: s.buildFfmpegToQaacPipeArgs(item.path),
+        fallbackQaacPipeArgs: s.buildQaacArgs(item.path, dir, fromPipe: true),
+        copyPipeMetadata: s.copyMetadata,
+        copyPipeArtwork: canCopyArtwork,
         expectedDurationSec: item.durationSec,
       );
     }
